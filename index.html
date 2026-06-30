@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>English Mastery - Online Course</title>
+
+    <link rel="manifest" href="/manifest.json">
+    
+    <script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js');
+      }
+    </script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    
+    <style>
+        body { font-family: 'Outfit', sans-serif; }
+        .dvh-screen { height: 100dvh; }
+        .glass-bg-mesh { background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%); background-image: radial-gradient(at 0% 0%, hsla(28,100%,74%,1) 0, transparent 50%), radial-gradient(at 100% 100%, hsla(13,100%,68%,1) 0, transparent 50%); background-attachment: fixed; }
+        .glass-panel { background: rgba(255, 255, 255, 0.6); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.8); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.05); border-radius: 24px; }
+        .glass-input { background: rgba(255, 255, 255, 0.8); border: 1px solid rgba(255, 255, 255, 0.9); color: #333; }
+        .glass-input:focus { background: #fff; border-color: #ff8a00; outline: none; }
+        .fade-in { animation: fadeIn 0.4s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .chat-media-img { max-height: 250px !important; max-width: 100% !important; object-fit: contain; border-radius: 12px; display: block; }
+        .system-alert { animation: slideDown 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        @keyframes slideDown { 0% { transform: translateY(-100%); } 100% { transform: translateY(0); } }
+        
+        .reaction-badge { position: absolute; bottom: -10px; right: 10px; background: white; border-radius: 12px; padding: 2px 6px; font-size: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.2); display: none; z-index: 10; }
+        
+        .bar-graph { display: flex; align-items: flex-end; gap: 8px; height: 100px; padding: 10px 0; border-bottom: 2px solid #e2e8f0; }
+        .bar { width: 25px; background: #ff8a00; border-radius: 4px 4px 0 0; transition: height 0.5s; position: relative; }
+        .bar span { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font-size: 9px; font-weight: bold; color: #333; }
+        
+        .emoji-scroll::-webkit-scrollbar { height: 4px; }
+        .emoji-scroll::-webkit-scrollbar-thumb { background-color: rgba(0,0,0,0.2); border-radius: 10px; }
+    </style>
+</head>
+<body class="antialiased dvh-screen overflow-hidden selection:bg-orange-200" oncontextmenu="return false;">
+
+    <div id="toastContainer" class="fixed top-5 left-1/2 transform -translate-x-1/2 z-[1000] flex flex-col gap-2 pointer-events-none w-[90%] max-w-sm"></div>
+
+    <div id="systemAlertBanner" class="hidden fixed top-0 w-full bg-red-600 text-white z-[999] text-center p-3 font-black tracking-widest system-alert shadow-2xl">
+        📢 SYSTEM ALERT: <span id="systemAlertText"></span>
+    </div>
+
+    <div id="decoyUI" class="h-full w-full bg-slate-50 text-slate-800 overflow-y-auto fade-in">
+        <div class="bg-gray-200 p-2 flex items-center gap-3 border-b sticky top-0 z-50">
+            <span class="text-xl">🏠</span>
+            <div class="bg-white rounded-full px-4 py-1.5 text-sm text-gray-500 flex-1 shadow-sm flex items-center gap-2"><span>🔍</span> how to learn english fluently</div>
+            <span class="text-xl">⋮</span>
+        </div>
+        <nav class="flex justify-between items-center p-6 bg-white shadow-sm">
+            <div class="text-3xl font-extrabold text-blue-700 tracking-tighter">EngMastery.</div>
+        </nav>
+        <main class="max-w-5xl mx-auto p-6 mt-6 text-center">
+            <h1 class="text-5xl md:text-6xl font-black mb-6 text-slate-900 leading-tight">Master English with <span class="text-blue-600">Confidence</span></h1>
+            <p class="text-xl text-slate-500 mb-10 max-w-2xl mx-auto">Join 100,000+ students mastering grammar and vocabulary.</p>
+            <img src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80" class="w-full h-80 object-cover rounded-3xl mb-16 shadow-2xl" alt="Students">
+            <footer class="border-t border-slate-200 pt-12 mt-12 pb-16">
+                <button id="secretTrigger" class="text-xs text-gray-300 hover:text-blue-500 transition px-10 py-5">Student Portal Login</button>
+            </footer>
+        </main>
+    </div>
+
+    <div id="mainApp" class="hidden h-full w-full glass-bg-mesh flex items-center justify-center p-2 md:p-4 relative">
+        <button id="backBtn" class="absolute top-4 right-4 bg-gray-900/80 hover:bg-black text-white px-4 py-2 rounded-full text-sm z-50 font-bold shadow-lg flex items-center gap-1 transition">
+            <span id="backBtnIcon">✕</span> <span id="backBtnText">Close</span>
+        </button>
+
+        <div class="glass-panel w-full max-w-md h-[95dvh] flex flex-col relative overflow-hidden shadow-2xl mt-10 md:mt-0">
+            
+            <div id="loginScreen" class="flex-1 flex flex-col p-6 text-gray-800 overflow-y-auto w-full">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 id="lobbyLogo" class="text-4xl font-black tracking-tight cursor-pointer select-none">Cipher<span class="text-orange-500">Lab</span></h2>
+                    <button onclick="window.open('https://wa.me/917877446770', '_blank')" class="flex items-center gap-1 text-green-600 hover:scale-105 font-bold text-sm transition drop-shadow-md bg-green-50 px-3 py-1.5 rounded-full border border-green-200 shadow-sm" title="Support">
+                        <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12.031 0C5.383 0 0 5.383 0 12.031c0 2.124.552 4.148 1.603 5.945L.234 23.469l5.635-1.477c1.722.955 3.665 1.463 5.662 1.463 6.648 0 12.031-5.383 12.031-12.031S18.679 0 12.031 0zm4.078 17.203c-.156.445-.898.852-1.281.906-.39.055-.906.125-2.82-.672-2.305-.96-3.781-3.32-3.89-3.468-.11-.148-.938-1.242-.938-2.375 0-1.133.586-1.695.805-1.922.219-.227.476-.281.633-.281.156 0 .312 0 .445.008.14.008.32-.055.5.352.188.422.641 1.57.695 1.68.055.11.094.234.016.383-.078.148-.117.242-.234.383-.117.14-.242.265-.344.383-.117.125-.25.258-.117.484.133.227.594.977 1.266 1.578.867.773 1.602 1.016 1.82 1.125.219.11.344.094.476-.055.133-.148.57-.664.727-.89.156-.227.312-.188.516-.11.203.078 1.289.609 1.508.719.219.11.367.164.422.258.055.094.055.539-.101.984z"/></svg>
+                        Support
+                    </button>
+                </div>
+                
+                <div class="bg-white/70 p-5 rounded-3xl mb-6 shadow-sm border border-white">
+                    <p class="text-xs font-extrabold text-gray-500 uppercase mb-3">Create Group</p>
+                    <div class="flex gap-2 mb-3">
+                        <select id="roomIcon" class="glass-input p-3 rounded-xl text-2xl w-20 text-center font-bold">
+                            <option value="🔥">🔥</option><option value="🚀">🚀</option><option value="💀">💀</option><option value="👑">👑</option>
+                        </select>
+                        <input type="text" id="newRoomName" placeholder="Group Name..." class="flex-1 glass-input p-3 rounded-xl text-sm font-bold">
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="password" id="newRoomPass" placeholder="Password (Optional)" class="flex-1 glass-input p-3 rounded-xl text-sm font-bold">
+                        <button id="createRoomBtn" class="bg-gradient-to-r from-orange-500 to-pink-500 text-white px-6 rounded-xl font-black shadow-lg">Create</button>
+                    </div>
+                </div>
+
+                <div class="flex-1 flex flex-col bg-white/70 p-5 rounded-3xl mb-4 shadow-sm border border-white overflow-hidden relative">
+                    <p class="text-xs font-extrabold text-gray-500 mb-3 uppercase">Rooms Directory</p>
+                    <div class="relative w-full mb-4">
+                        <input type="text" id="searchRoom" placeholder="🔍 Search History..." class="w-full glass-input p-3 rounded-xl text-sm font-bold">
+                        <div id="searchHistoryDrop" class="hidden absolute top-full mt-1 w-full bg-white/90 backdrop-blur-md rounded-xl shadow-lg z-50 p-2 border border-gray-200"></div>
+                    </div>
+                    <div id="roomList" class="flex-1 overflow-y-auto space-y-3 pr-2"></div>
+                </div>
+            </div>
+
+            <div id="adminPanel" class="hidden flex-1 flex-col p-6 items-center fade-in text-gray-800 overflow-y-auto w-full">
+                <h2 class="text-3xl font-black mb-6">Admin Hub 🕵️‍♂️</h2>
+                
+                <div class="w-full bg-white/70 p-5 rounded-3xl mb-4 shadow-sm border border-white">
+                    <p class="text-xs font-extrabold text-red-500 mb-2 uppercase">Global Broadcast 📢</p>
+                    <div class="flex gap-2">
+                        <input type="text" id="broadcastMsg" placeholder="System Alert..." class="flex-1 glass-input p-2 rounded-xl text-sm font-bold">
+                        <button onclick="sendBroadcast()" class="bg-red-600 text-white px-4 rounded-xl font-bold">Send</button>
+                    </div>
+                </div>
+
+                <div class="w-full bg-white/70 p-5 rounded-3xl mb-4 shadow-sm border border-white">
+                    <p class="text-xs font-extrabold text-blue-500 mb-2 uppercase">Change Admin Pass 🔑</p>
+                    <div class="flex gap-2">
+                        <input type="text" id="newAdminPassInput" placeholder="New Password..." class="flex-1 glass-input p-2 rounded-xl text-sm font-bold">
+                        <button onclick="changeAdminPass()" class="bg-gray-900 text-white px-4 rounded-xl font-bold text-xs">Update</button>
+                    </div>
+                </div>
+
+                <div class="w-full bg-white/70 p-5 rounded-3xl mb-4 shadow-sm border border-white">
+                    <p class="text-xs font-extrabold text-gray-500 mb-2 uppercase">Traffic Analysis 📊</p>
+                    <div class="bar-graph" id="trafficGraph">
+                        <div class="bar" style="height: 10%;"><span id="g-users">0</span></div>
+                        <div class="bar" style="background:#3b82f6; height: 10%;"><span id="g-visits">0</span></div>
+                        <div class="bar" style="background:#10b981; height: 10%;"><span id="g-msgs">0</span></div>
+                        <div class="bar" style="background:#ef4444; height: 10%;"><span id="g-hacks">0</span></div>
+                    </div>
+                    <div class="flex justify-between text-[8px] font-bold text-gray-400 mt-2 text-center">
+                        <span>ONLINE</span><span>VISITS</span><span>MSGS</span><span>HACKS</span>
+                    </div>
+                </div>
+
+                <div class="w-full flex-1 flex flex-col bg-white/70 p-5 rounded-3xl shadow-sm border border-white">
+                    <p class="text-xs font-extrabold text-gray-800 mb-3 uppercase">Master Spy Control</p>
+                    <div id="adminRoomList" class="flex-1 overflow-y-auto space-y-3"></div>
+                </div>
+            </div>
+
+            <div id="chatInterface" class="hidden flex-1 flex flex-col h-full fade-in overflow-hidden">
+                <div class="p-4 border-b border-white/50 flex justify-between items-center bg-white/40 backdrop-blur-md flex-shrink-0 cursor-pointer hover:bg-white/60 transition" onclick="document.getElementById('roomProfileModal').classList.remove('hidden')">
+                    <div class="flex items-center gap-3">
+                        <div id="roomHeaderIcon" class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-orange-400 to-pink-500 flex items-center justify-center text-white font-bold text-2xl shadow-lg">CL</div>
+                        <div>
+                            <h3 id="chatHeaderName" class="font-bold text-gray-900 text-lg leading-tight">Session</h3>
+                            <div class="h-4 mt-0.5"><p class="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Tap for Info</p></div>
+                        </div>
+                    </div>
+                    <div class="flex gap-2 items-center" onclick="event.stopPropagation();">
+                        <button id="clearChatBtn" class="hidden text-red-500 font-bold text-xs bg-white/80 px-3 py-1.5 rounded-xl border border-red-100 shadow-sm" title="Clear Chat">🧹</button>
+                    </div>
+                </div>
+                
+                <div id="chatBox" class="flex-1 p-4 overflow-y-auto space-y-4 scroll-smooth min-h-0 bg-white/10"></div>
+
+                <div class="bg-white/60 backdrop-blur-md border-t border-white/70 flex flex-col flex-shrink-0" id="chatInputArea">
+                    <div class="flex gap-5 px-5 py-3 overflow-x-auto text-xl border-b border-white/40 bg-white/30 emoji-scroll">
+                        <span class="cursor-pointer hover:scale-125 transition flex-shrink-0" onclick="insertEmoji('👍')">👍</span>
+                        <span class="cursor-pointer hover:scale-125 transition flex-shrink-0" onclick="insertEmoji('😂')">😂</span>
+                        <span class="cursor-pointer hover:scale-125 transition flex-shrink-0" onclick="insertEmoji('❤️')">❤️</span>
+                        <span class="cursor-pointer hover:scale-125 transition flex-shrink-0" onclick="insertEmoji('🔥')">🔥</span>
+                        <span class="cursor-pointer hover:scale-125 transition flex-shrink-0" onclick="insertEmoji('🎉')">🎉</span>
+                        <span class="cursor-pointer hover:scale-125 transition flex-shrink-0" onclick="insertEmoji('💯')">💯</span>
+                        <span class="cursor-pointer hover:scale-125 transition flex-shrink-0" onclick="insertEmoji('👏')">👏</span>
+                    </div>
+                    
+                    <div class="p-3 flex gap-2 items-center relative overflow-hidden w-full">
+                        <input type="file" id="mediaInput" class="hidden" accept="image/*, audio/*, .pdf">
+                        <button onclick="document.getElementById('mediaInput').click()" class="text-gray-600 text-2xl hover:text-orange-500 transition flex-shrink-0 mx-1">📎</button>
+                        
+                        <input type="text" id="msgInput" placeholder="Message..." autocomplete="off" class="flex-1 min-w-0 glass-input rounded-full px-5 py-3 text-sm font-bold shadow-inner border-gray-300 focus:ring-2 focus:ring-orange-200">
+                        
+                        <button id="sendBtn" class="bg-gradient-to-r from-gray-800 to-black text-white w-11 h-11 rounded-full flex items-center justify-center shadow-xl hover:scale-105 transition flex-shrink-0 ml-1">➤</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="roomProfileModal" class="hidden fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-3xl w-full max-w-xs shadow-2xl text-center border border-gray-300 relative">
+            <button onclick="document.getElementById('roomProfileModal').classList.add('hidden')" class="absolute top-4 right-4 text-gray-400 font-bold">✕</button>
+            <div id="profileIcon" class="w-20 h-20 mx-auto rounded-full bg-gradient-to-tr from-orange-400 to-pink-500 flex items-center justify-center text-white font-bold text-4xl shadow-lg mb-4">CL</div>
+            <h3 id="profileName" class="font-black text-2xl text-gray-900 mb-1">Room Name</h3>
+            <p id="profileId" class="text-xs text-gray-500 font-bold mb-4 tracking-widest bg-gray-100 py-1 px-3 rounded-full inline-block">RM-XXXX</p>
+            
+            <div class="flex gap-2 justify-center mb-6">
+                <div class="bg-blue-50 px-4 py-2 rounded-xl border border-blue-100">
+                    <p class="text-xs text-blue-400 font-bold uppercase">Members</p>
+                    <p id="profileMembersCount" class="text-xl font-black text-blue-600">0</p>
+                </div>
+                <div class="bg-green-50 px-4 py-2 rounded-xl border border-green-100">
+                    <p class="text-xs text-green-400 font-bold uppercase">Messages</p>
+                    <p id="profileMsgCount" class="text-xl font-black text-green-600">0</p>
+                </div>
+            </div>
+            
+            <button id="leaveGroupBtn" class="w-full bg-red-100 text-red-600 border border-red-200 py-3 rounded-xl font-black shadow-sm text-sm hover:bg-red-200 transition mb-2">🚪 Leave Group</button>
+        </div>
+    </div>
+
+    <div id="passwordModal" class="hidden fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-3xl w-full max-w-xs shadow-2xl border border-gray-300">
+            <h3 class="font-black text-gray-900 mb-2">Room is Locked 🔒</h3>
+            <input type="password" id="joinRoomPass" class="w-full bg-gray-100 border-2 border-gray-300 text-gray-900 p-3 rounded-xl mb-4 text-center tracking-widest font-bold outline-none focus:border-orange-500 mt-4">
+            <div class="flex gap-2">
+                <button onclick="document.getElementById('passwordModal').classList.add('hidden')" class="flex-1 bg-gray-200 text-gray-700 py-3 rounded-xl font-bold text-sm">Cancel</button>
+                <button id="submitJoinPass" class="flex-1 bg-orange-500 text-white py-3 rounded-xl font-bold shadow-md text-sm">Join</button>
+            </div>
+            <p id="joinErrorMsg" class="text-red-500 text-xs font-bold mt-2 text-center"></p>
+        </div>
+    </div>
+
+    <div id="adminLoginModal" class="hidden fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md">
+        <div class="bg-gray-900 p-6 rounded-3xl w-full max-w-xs shadow-2xl border border-gray-700">
+            <h3 class="font-black text-white mb-4 text-center">Super Admin Access</h3>
+            <input type="password" id="adminPassInput" placeholder="Secret Key" class="w-full bg-gray-800 text-white p-3 rounded-xl mb-4 text-center tracking-widest font-bold border border-gray-600 outline-none focus:border-orange-500">
+            <button id="adminSubmitBtn" class="w-full bg-orange-500 text-white py-3 rounded-xl font-bold shadow-md text-sm mb-2">Access Hub</button>
+            <button onclick="document.getElementById('adminLoginModal').classList.add('hidden')" class="w-full text-gray-400 text-xs font-bold py-2">Cancel</button>
+            <p id="adminErrorMsg" class="text-red-500 text-xs font-bold mt-2 text-center"></p>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let currentRoomId = null;
+        let pendingJoinRoomId = null;
+
+        function getDevice() {
+            const ua = navigator.userAgent;
+            if(/android/i.test(ua)) return '📱 Android';
+            if(/iPad|iPhone|iPod/.test(ua)) return '📱 iOS';
+            return '💻 PC';
+        }
+        let myUserId = localStorage.getItem('myCipherUserId') || ('USER_' + Math.random().toString(36).substr(2, 9));
+        localStorage.setItem('myCipherUserId', myUserId);
+        
+        socket.emit('registerUser', myUserId); 
+
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioContext();
+        function playTone(freq, type, duration, vol) {
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+            osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(vol, audioCtx.currentTime + 0.02);
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + duration);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + duration);
+        }
+        function playSendSound() { playTone(500, 'sine', 0.1, 0.1); setTimeout(()=>playTone(700, 'sine', 0.15, 0.1), 80); }
+        function playReceiveSound() { playTone(800, 'sine', 0.1, 0.1); setTimeout(()=>playTone(600, 'sine', 0.15, 0.1), 80); }
+        function playNotifSound() { playTone(1000, 'triangle', 0.15, 0.2); setTimeout(()=>playTone(1400, 'triangle', 0.2, 0.2), 120); }
+
+        function showPopupNotification(title, msgStr) {
+            playNotifSound();
+            const toast = document.createElement('div');
+            toast.className = 'bg-white/90 backdrop-blur-xl border border-white shadow-2xl rounded-2xl p-4 transition transform translate-y-[-100%] duration-300 pointer-events-auto flex gap-3 items-center';
+            toast.innerHTML = `<div class="w-10 h-10 bg-gradient-to-tr from-orange-400 to-pink-500 rounded-xl flex items-center justify-center text-white text-lg font-bold">💬</div><div><p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${title}</p><p class="text-sm font-bold text-gray-900">${msgStr.substring(0,25)}...</p></div>`;
+            document.getElementById('toastContainer').appendChild(toast);
+            setTimeout(() => toast.style.transform = 'translateY(0)', 10);
+            setTimeout(() => { toast.style.transform = 'translateY(-150%)'; toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 4000);
+        }
+
+        let searchHistory = JSON.parse(localStorage.getItem('searchHistory') || '[]');
+        let pinnedRooms = JSON.parse(localStorage.getItem('pinnedRooms') || '[]');
+        
+        function saveSearch(q) {
+            if(q && !searchHistory.includes(q)) { searchHistory.unshift(q); searchHistory = searchHistory.slice(0, 5); localStorage.setItem('searchHistory', JSON.stringify(searchHistory)); }
+        }
+        document.getElementById('searchRoom').addEventListener('focus', () => {
+            const drop = document.getElementById('searchHistoryDrop');
+            if(searchHistory.length > 0) {
+                drop.innerHTML = '<p class="text-[10px] text-gray-400 font-bold mb-1 uppercase tracking-widest">Recent Searches</p>' + searchHistory.map(q => `<div class="text-sm font-bold text-gray-700 py-1 cursor-pointer hover:text-orange-500 transition" onclick="document.getElementById('searchRoom').value='${q}'; document.getElementById('searchRoom').dispatchEvent(new Event('input')); document.getElementById('searchHistoryDrop').classList.add('hidden');">${q}</div>`).join('');
+                drop.classList.remove('hidden');
+            }
+        });
+        document.getElementById('searchRoom').addEventListener('blur', () => setTimeout(()=>document.getElementById('searchHistoryDrop').classList.add('hidden'), 200));
+
+        window.onload = () => {
+            const savedRoom = localStorage.getItem('savedRoomId');
+            const savedPass = localStorage.getItem('savedRoomPass') || '';
+            if(savedRoom) socket.emit('joinCustomRoom', { roomId: savedRoom, password: savedPass, isAutoRejoin: true, device: getDevice() });
+        };
+
+        function updateUIState(state) {
+            const backBtnIcon = document.getElementById('backBtnIcon'); const backBtnText = document.getElementById('backBtnText');
+            if(state === 'lobby') {
+                document.getElementById('chatInterface').classList.add('hidden'); document.getElementById('adminPanel').classList.add('hidden'); document.getElementById('loginScreen').classList.remove('hidden');
+                backBtnIcon.innerText = '✕'; backBtnText.innerText = 'Close';
+            } else {
+                document.getElementById('loginScreen').classList.add('hidden');
+                backBtnIcon.innerText = '↩'; backBtnText.innerText = 'Back';
+            }
+        }
+
+        let clickCount = 0;
+        document.getElementById('secretTrigger').addEventListener('click', () => {
+            clickCount++;
+            if(clickCount >= 2) { 
+                document.getElementById('decoyUI').classList.add('hidden'); document.getElementById('mainApp').classList.remove('hidden');
+                socket.emit('requestRoomList'); updateUIState('lobby');
+            }
+            setTimeout(() => { clickCount = 0; }, 1500);
+        });
+
+        document.getElementById('backBtn').addEventListener('click', () => {
+            const isChatHidden = document.getElementById('chatInterface').classList.contains('hidden');
+            const isAdminHidden = document.getElementById('adminPanel').classList.contains('hidden');
+            if(!isChatHidden || !isAdminHidden) {
+                socket.emit('leaveRoomView'); currentRoomId = null; localStorage.removeItem('savedRoomId');
+                updateUIState('lobby'); socket.emit('requestRoomList');
+            } else location.reload();
+        });
+
+        document.getElementById('leaveGroupBtn').addEventListener('click', () => {
+            if(confirm("Are you sure you want to permanently leave this group?")) {
+                socket.emit('leavePermanent', currentRoomId); currentRoomId = null; localStorage.removeItem('savedRoomId');
+                document.getElementById('roomProfileModal').classList.add('hidden'); updateUIState('lobby'); socket.emit('requestRoomList');
+            }
+        });
+
+        let logoClick = 0;
+        document.getElementById('lobbyLogo').addEventListener('click', () => {
+            logoClick++;
+            if(logoClick === 2) document.getElementById('adminLoginModal').classList.remove('hidden');
+            setTimeout(() => { logoClick = 0; }, 1000);
+        });
+
+        document.getElementById('adminSubmitBtn').addEventListener('click', () => socket.emit('adminLogin', document.getElementById('adminPassInput').value));
+        window.changeAdminPass = function() {
+            const p = document.getElementById('newAdminPassInput').value;
+            if(p) socket.emit('changeAdminPassword', p); document.getElementById('newAdminPassInput').value = '';
+        }
+
+        socket.on('adminSuccess', () => {
+            document.getElementById('adminLoginModal').classList.add('hidden'); document.getElementById('adminPassInput').value = '';
+            document.getElementById('adminPanel').classList.remove('hidden'); localStorage.removeItem('savedRoomId'); updateUIState('admin');
+        });
+
+        socket.on('loginError', (msg) => {
+            document.getElementById('joinErrorMsg').innerText = msg; document.getElementById('adminErrorMsg').innerText = msg;
+            setTimeout(() => { document.getElementById('joinErrorMsg').innerText = ''; document.getElementById('adminErrorMsg').innerText = ''; }, 3000);
+            if(msg.includes('exist')) localStorage.removeItem('savedRoomId');
+        });
+
+        socket.on('systemAlert', (msg) => {
+            const banner = document.getElementById('systemAlertBanner'); document.getElementById('systemAlertText').innerText = msg;
+            banner.classList.remove('hidden'); setTimeout(() => banner.classList.add('hidden'), 10000);
+        });
+        window.sendBroadcast = function() {
+            const msg = document.getElementById('broadcastMsg').value;
+            if(msg) { socket.emit('globalBroadcast', msg); document.getElementById('broadcastMsg').value = ''; }
+        };
+
+        socket.on('roomDeletedByAdmin', () => { localStorage.removeItem('savedRoomId'); alert("Room Banned by Admin."); location.reload(); });
+
+        document.getElementById('createRoomBtn').addEventListener('click', () => {
+            const name = document.getElementById('newRoomName').value.trim(); const icon = document.getElementById('roomIcon').value; const password = document.getElementById('newRoomPass').value.trim();
+            if(name) socket.emit('createRoom', { name, icon, password, device: getDevice() });
+        });
+
+        document.getElementById('searchRoom').addEventListener('input', (e) => {
+            const query = e.target.value.toLowerCase();
+            document.querySelectorAll('.room-item').forEach(item => { item.style.display = item.innerText.toLowerCase().includes(query) ? 'flex' : 'none'; });
+            if(e.type === 'change' && query) saveSearch(e.target.value);
+        });
+        document.getElementById('searchRoom').addEventListener('change', (e) => { if(e.target.value) saveSearch(e.target.value); });
+
+        window.attemptJoin = function(id, hasPassword) {
+            if(hasPassword) {
+                pendingJoinRoomId = id; document.getElementById('joinRoomPass').value = ''; document.getElementById('passwordModal').classList.remove('hidden');
+            } else socket.emit('joinCustomRoom', { roomId: id, password: '', device: getDevice() });
+        };
+
+        document.getElementById('submitJoinPass').addEventListener('click', () => socket.emit('joinCustomRoom', { roomId: pendingJoinRoomId, password: document.getElementById('joinRoomPass').value, device: getDevice() }));
+
+        socket.on('roomListUpdate', (rooms) => {
+            const list = document.getElementById('roomList'); list.innerHTML = '';
+            let roomKeys = Object.keys(rooms);
+            
+            for(let id of roomKeys) {
+                const lock = rooms[id].password ? '🔒' : ''; 
+                
+                list.innerHTML += `
+                    <div class="room-item bg-white/80 p-3 rounded-2xl flex justify-between items-center shadow-sm border border-white">
+                        <div class="flex items-center gap-3"><span class="text-2xl">${rooms[id].icon}</span>
+                            <div><p class="font-bold text-sm text-gray-900">${rooms[id].name} ${lock}</p>
+                                <p class="text-[9px] text-gray-400 font-black tracking-widest">${id} • <span class="text-green-500">🟢 ${rooms[id].users} Online</span></p>
+                            </div>
+                        </div>
+                        <div class="flex gap-1">
+                            <button onclick="attemptJoin('${id}', ${!!rooms[id].password})" class="bg-gray-900 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-lg hover:scale-105 transition">Join</button>
+                        </div>
+                    </div>`;
+            }
+        });
+
+        socket.on('joinSuccess', (data) => {
+            currentRoomId = data.roomId; localStorage.setItem('savedRoomId', data.roomId);
+            if(data.roomPass) localStorage.setItem('savedRoomPass', data.roomPass);
+
+            document.getElementById('passwordModal').classList.add('hidden'); document.getElementById('chatInterface').classList.remove('hidden');
+            
+            const nameHtml = data.roomName + (data.isAdmin ? ' <span class="text-orange-500">👑</span>' : '');
+            document.getElementById('chatHeaderName').innerHTML = nameHtml;
+            document.getElementById('roomHeaderIcon').innerText = data.roomName.substring(0,2).toUpperCase();
+            
+            document.getElementById('profileIcon').innerText = data.roomName.substring(0,2).toUpperCase();
+            document.getElementById('profileName').innerHTML = nameHtml;
+            document.getElementById('profileId').innerText = data.roomId;
+            document.getElementById('profileMembersCount').innerText = data.membersCount || 1;
+            document.getElementById('profileMsgCount').innerText = data.chatHistory.length || 0;
+
+            if(data.isAdmin) document.getElementById('clearChatBtn').classList.remove('hidden');
+            else document.getElementById('clearChatBtn').classList.add('hidden');
+            updateUIState('chat');
+
+            const chatBox = document.getElementById('chatBox');
+            chatBox.innerHTML = '<div class="flex justify-center mb-4"><span class="text-[10px] text-gray-500 bg-white/90 px-4 py-1.5 rounded-full font-bold shadow-sm border border-gray-200">Encrypted. Secure Storage.</span></div>';
+            
+            if(data.chatHistory && data.chatHistory.length > 0) {
+                data.chatHistory.forEach(msg => renderMsgHTML(msg.text, msg.type, msg.msgId, msg.timestamp, msg.senderId === myUserId, msg.reaction, msg.readBy || []));
+            }
+        });
+
+        socket.on('updateGraph', (stats) => {
+            document.getElementById('g-users').innerText = stats.online; document.getElementById('g-visits').innerText = stats.totalVisits;
+            document.getElementById('g-msgs').innerText = stats.totalMessages || 0; document.getElementById('g-hacks').innerText = stats.hacks;
+            document.getElementById('g-users').parentElement.style.height = Math.max(10, Math.min(100, stats.online * 10)) + '%';
+            document.getElementById('g-visits').parentElement.style.height = Math.max(10, Math.min(100, stats.totalVisits * 2)) + '%';
+            document.getElementById('g-msgs').parentElement.style.height = Math.max(10, Math.min(100, (stats.totalMessages||0) * 2)) + '%';
+            document.getElementById('g-hacks').parentElement.style.height = Math.max(10, Math.min(100, stats.hacks * 20)) + '%';
+        });
+
+        socket.on('updateAdminRooms', (rooms) => {
+            const list = document.getElementById('adminRoomList'); list.innerHTML = '';
+            for(let id in rooms) {
+                let devCounts = {}; for(let sid in rooms[id].users) { const d = rooms[id].users[sid].split(' ')[0]; devCounts[d] = (devCounts[d]||0)+1; }
+                let devStr = Object.entries(devCounts).map(([k,v]) => `${k}${v}`).join(' ');
+                
+                list.innerHTML += `
+                    <div class="bg-white/80 p-3 rounded-2xl mb-3 border border-gray-200 shadow-sm">
+                        <div class="flex justify-between items-start mb-2">
+                            <div><p class="font-black text-sm text-gray-900">${rooms[id].icon} ${rooms[id].name}</p>
+                                <p class="text-[10px] text-gray-500 font-bold">${id} • ${devStr || '0 Device'}</p>
+                            </div>
+                        </div>
+                        <div class="flex gap-2 w-full mt-2">
+                            <button onclick="spectate('${id}')" class="flex-1 bg-blue-500 hover:bg-blue-600 text-white py-2 rounded-lg text-[10px] font-bold shadow transition">👀 View (Spy)</button>
+                            <button onclick="socket.emit('deleteRoomByAdmin', '${id}')" class="flex-1 bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-[10px] font-bold shadow transition">🗑️ Delete</button>
+                        </div>
+                    </div>`;
+            }
+        });
+
+        window.spectate = function(id) { socket.emit('spectateRoom', id); };
+        
+        socket.on('ghostJoinSuccess', (data) => {
+            currentRoomId = data.roomId;
+            document.getElementById('adminPanel').classList.add('hidden');
+            document.getElementById('chatInterface').classList.remove('hidden');
+            document.getElementById('chatHeaderName').innerText = data.roomName;
+            document.getElementById('clearChatBtn').classList.remove('hidden'); 
+            updateUIState('chat');
+
+            const chatBox = document.getElementById('chatBox');
+            chatBox.innerHTML = '<div class="flex flex-col items-center mb-4"><span class="text-[10px] text-white bg-red-600 px-4 py-1.5 rounded-full font-bold shadow-sm">🕵️ Advanced Spy Mode Active</span><span class="text-[8px] text-gray-500 mt-1 font-bold">You are invisible. Reading all messages.</span></div>';
+            
+            if(data.chatHistory) data.chatHistory.forEach(msg => renderMsgHTML(msg.text, msg.type, msg.msgId, msg.timestamp, false, msg.reaction, msg.readBy || []));
+        });
+
+        document.getElementById('clearChatBtn').addEventListener('click', () => socket.emit('clearChatRequest', currentRoomId));
+        socket.on('chatCleared', () => { document.getElementById('chatBox').innerHTML = '<div class="flex justify-center mb-2"><span class="text-[10px] text-white bg-red-500 px-4 py-1.5 rounded-full font-bold">Chat Cleared</span></div>'; });
+
+        const chatBox = document.getElementById('chatBox');
+        const msgInput = document.getElementById('msgInput');
+        window.insertEmoji = function(emoji) { msgInput.value += emoji; };
+        
+        function formatDateTime(ms) { 
+            const d = new Date(ms); 
+            return `${d.toLocaleDateString('en-GB', {day:'numeric', month:'short'})}, ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+        }
+
+        document.getElementById('sendBtn').addEventListener('click', () => {
+            const text = msgInput.value.trim();
+            if(text !== '') {
+                const msgId = 'msg_' + Date.now(); const ts = Date.now();
+                renderMsgHTML(text, 'text', msgId, ts, true, null, []);
+                socket.emit('sendMessage', { room: currentRoomId, text: text, type: 'text', msgId: msgId, senderId: myUserId, timestamp: ts });
+                msgInput.value = ''; playSendSound();
+            }
+        });
+
+        document.getElementById('mediaInput').addEventListener('change', function(e) {
+            const file = e.target.files[0]; if(!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                const base64Data = evt.target.result; const msgId = 'msg_' + Date.now(); const ts = Date.now();
+                renderMsgHTML(base64Data, 'media', msgId, ts, true, null, []);
+                socket.emit('sendMessage', { room: currentRoomId, text: base64Data, type: 'media', msgId: msgId, senderId: myUserId, timestamp: ts });
+                playSendSound();
+            };
+            reader.readAsDataURL(file); 
+        });
+
+        function renderMsgHTML(content, type, msgId, timestamp, isMine, savedReaction, readByArray) {
+            const timeStr = formatDateTime(timestamp);
+            let innerHTML = type === 'text' ? `<p class="text-sm font-bold tracking-wide flex items-center ${isMine ? 'text-white' : 'text-gray-900'}">${content}</p>` : `<img src="${content}" class="chat-media-img mb-1">`;
+            
+            const alignClass = isMine ? 'justify-end' : 'justify-start';
+            const bubbleClass = isMine ? 'bg-gradient-to-br from-gray-800 to-black rounded-tr-sm text-white' : 'bg-white/90 border border-white rounded-tl-sm text-gray-800';
+
+            chatBox.innerHTML += `
+                <div id="wrapper_${msgId}" class="flex ${alignClass} fade-in relative">
+                    <div class="${bubbleClass} p-3 rounded-3xl max-w-[80%] shadow-lg relative">
+                        ${innerHTML}
+                        <div class="text-[9px] ${isMine ? 'text-gray-400' : 'text-gray-500'} text-right mt-1 flex justify-end gap-1 font-bold items-center">
+                            <div>${timeStr} <span id="tick_${msgId}">${isMine?'✓✓':''}</span></div>
+                        </div>
+                    </div>
+                </div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        socket.on('receiveMessage', (data) => {
+            if(currentRoomId === data.room) {
+                if(data.senderId !== myUserId) { 
+                    renderMsgHTML(data.text, data.type, data.msgId, data.timestamp, false, data.reaction, []);
+                    socket.emit('messageRead', { room: currentRoomId, msgId: data.msgId, userId: myUserId });
+                    playReceiveSound();
+                }
+            } else {
+                if(data.senderId !== myUserId) {
+                    showPopupNotification(data.roomName || 'New Message', data.text.substring(0, 15));
+                }
+            }
+        });
+
+        socket.on('updateReadStatus', (data) => { 
+            const tick = document.getElementById('tick_' + data.msgId); 
+            if(tick) { tick.innerText = '✓✓'; tick.classList.add('text-blue-500'); }
+        });
+    </script>
+</body>
+</html>
+
